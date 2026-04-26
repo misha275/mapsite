@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Map Editor</title>
+    <link rel="stylesheet" href="/static/styles.css" />
+  </head>
+  <body>
+    <div class="container">
+      <div class="hero">
+        <div class="title">
+          <span class="tag">Editing mode</span>
+          <h1 id="mapTitle">Map editor</h1>
+          <p class="status" id="mapStatus">Loading map...</p>
+        </div>
+        <div class="actions">
+          <a class="secondary" id="viewLink" href="#" target="_blank">Open public view</a>
+          <button class="primary" id="saveButton">Save changes</button>
+        </div>
+      </div>
+
+      <div class="layout">
+        <div class="sidebar">
+          <div class="panel">
+            <h2>Map settings</h2>
+            <div class="input-row">
+              <label for="mapName">Name</label>
+              <input id="mapName" type="text" />
+            </div>
+            <div class="input-row">
+              <label for="mapWidth">Width (m)</label>
+              <input id="mapWidth" type="number" min="5" step="1" />
+            </div>
+            <div class="input-row">
+              <label for="mapHeight">Height (m)</label>
+              <input id="mapHeight" type="number" min="5" step="1" />
+            </div>
+            <div class="input-row">
+              <label for="originX">Center origin X</label>
+              <input id="originX" type="number" step="1" />
+            </div>
+            <div class="input-row">
+              <label for="originY">Center origin Y</label>
+              <input id="originY" type="number" step="1" />
+            </div>
+            <div class="actions" style="margin-top: 12px">
+              <button class="secondary" id="resizeButton">Resize</button>
+            </div>
+          </div>
+
+          <div class="panel">
+            <h2>Tools</h2>
+            <div id="toolList">
+              <div class="tool-group">
+                <h3>Selection</h3>
+                <div class="tool-list">
+                  <button data-tool="select" class="active">Select</button>
+                </div>
+              </div>
+              <div class="tool-group">
+                <h3>Buildings</h3>
+                <div class="tool-list">
+                  <button data-tool="house">House</button>
+                  <button data-tool="industrial">Industrial</button>
+                  <button data-tool="field">Field</button>
+                </div>
+              </div>
+              <div class="tool-group">
+                <h3>Nature</h3>
+                <div class="tool-list">
+                  <button data-tool="forest">Forest</button>
+                  <button data-tool="park">Park</button>
+                  <button data-tool="water">Water</button>
+                  <button data-tool="tree">Tree</button>
+                </div>
+              </div>
+              <div class="tool-group">
+                <h3>Roads</h3>
+                <div class="tool-list">
+                  <button data-tool="road">Road</button>
+                  <button data-tool="highway">Highway</button>
+                  <button data-tool="trail">Trail</button>
+                </div>
+              </div>
+            </div>
+            <div class="input-row" style="margin-top: 12px">
+              <label for="roadWidth">Road width (m)</label>
+              <input id="roadWidth" type="number" min="1" step="1" value="3" />
+            </div>
+            <div class="input-row">
+              <label for="treeRadius">Tree radius (m)</label>
+              <input id="treeRadius" type="number" min="0.5" step="0.5" value="1" />
+            </div>
+            <div class="input-row">
+              <label for="objectName">Object name</label>
+              <input id="objectName" type="text" placeholder="No name" />
+            </div>
+            <div class="actions" style="margin-top: 12px">
+              <button class="secondary" id="deleteObject">Delete object</button>
+              <button class="secondary" id="clearTool">Clear drawing</button>
+            </div>
+            <div class="actions" style="margin-top: 12px">
+              <button class="primary" id="finishObject">Finish object</button>
+            </div>
+            <p class="status" id="finishStatus">No unsaved object.</p>
+            <p class="status" id="toolStatus">Select a tool to start drawing.</p>
+          </div>
+
+          <div class="panel">
+            <h2>Legend</h2>
+            <div class="legend-group">
+              <h3>Buildings</h3>
+              <div class="legend-list">
+                <div class="legend-item">
+                  <span class="legend-icon" style="background: #e5eaee; border-color: #c7cfd8">H</span>
+                  <span>House</span>
+                </div>
+                <div class="legend-item">
+                  <span class="legend-icon" style="background: #e7c4c9; border-color: #caa5aa">IN</span>
+                  <span>Industrial</span>
+                </div>
+                <div class="legend-item">
+                  <span class="legend-icon" style="background: #efe2c8; border-color: #d7c6a8">F</span>
+                  <span>Field</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="legend-group">
+              <h3>Nature</h3>
+              <div class="legend-list">
+                <div class="legend-item">
+                  <span class="legend-icon" style="background: #cfe8b8; border-color: #b2d299">FO</span>
+                  <span>Forest</span>
+                </div>
+                <div class="legend-item">
+                  <span class="legend-icon" style="background: #c7e4b2; border-color: #a3cb90">PK</span>
+                  <span>Park</span>
+                </div>
+                <div class="legend-item">
+                  <span class="legend-icon" style="background: #c5ddf4; border-color: #a7c4df">W</span>
+                  <span>Water</span>
+                </div>
+                <div class="legend-item">
+                  <span class="legend-icon" style="background: #cfe8b8; border-color: #cfe8b8">T</span>
+                  <span>Tree</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="legend-group">
+              <h3>Roads</h3>
+              <div class="legend-list">
+                <div class="legend-item">
+                  <span class="legend-icon" style="background: #c1c9d3; border-color: #f6f7f8">R</span>
+                  <span>Road</span>
+                </div>
+                <div class="legend-item">
+                  <span class="legend-icon" style="background: #b0bac7; border-color: #f2f4f7">HW</span>
+                  <span>Highway</span>
+                </div>
+                <div class="legend-item">
+                  <span class="legend-icon" style="background: #c8c1b5; border-color: #c8c1b5">TR</span>
+                  <span>Trail</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="canvas-wrap">
+          <canvas id="mapCanvas" width="960" height="640"></canvas>
+          <p class="status" id="coordStatus">Hover a cell to see coordinates.</p>
+        </div>
+      </div>
+    </div>
+
+    <script src="/static/editor.js"></script>
+  </body>
+</html>

@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Mapsite Admin</title>
+    <link rel="stylesheet" href="/static/styles.css" />
+  </head>
+  <body>
+    <div class="container">
+      <div class="hero">
+        <div class="title">
+          <span class="tag">Mapsite editor</span>
+          <h1>Map Workshop</h1>
+          <p class="status">Create, manage, and share map drafts.</p>
+        </div>
+        <div class="actions">
+          <button class="secondary" id="logoutButton">Log out</button>
+        </div>
+      </div>
+
+      <div class="grid">
+        <div class="panel">
+          <h2>New map</h2>
+          <p class="status">Start a fresh map canvas.</p>
+          <form id="createForm" class="input-row">
+            <label for="mapName">Map name</label>
+            <input id="mapName" type="text" placeholder="Untitled map" required />
+            <div class="actions" style="margin-top: 12px">
+              <button class="primary" type="submit">Create map</button>
+            </div>
+          </form>
+        </div>
+      </div>
+
+      <div class="panel" style="margin-top: 24px">
+        <h2>All maps</h2>
+        <p class="status">Manage drafts and share public views.</p>
+        <div id="mapList" class="card-list"></div>
+      </div>
+    </div>
+
+    <script src="/static/admin.js"></script>
+  </body>
+</html>
