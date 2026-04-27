@@ -39,9 +39,9 @@ a {
 }
 
 .container {
-  max-width: 1180px;
+  max-width: 100%;
   margin: 0 auto;
-  padding: 32px;
+  padding: 2% 3%;
 }
 
 .hero {
@@ -192,9 +192,21 @@ button:disabled {
 
 .layout {
   display: grid;
-  grid-template-columns: 280px 1fr;
-  gap: 24px;
+  grid-template-columns: 20% 80%;
+  gap: 2%;
   align-items: start;
+}
+
+.map-area {
+  display: grid;
+  grid-template-columns: 70% 30%;
+  gap: 2%;
+  align-items: start;
+}
+
+.legend-panel {
+  position: sticky;
+  top: 24px;
 }
 
 .sidebar {
@@ -281,12 +293,37 @@ button:disabled {
   border: 1px solid var(--panel-border);
   box-shadow: var(--shadow);
   overflow: auto;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-height: 70vh;
+}
+
+.map-controls {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 12px;
+  gap: 8px;
+}
+
+.zoom-indicator {
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: #f1f4f7;
+  color: var(--ink);
+  font-weight: 600;
+  font-size: 13px;
 }
 
 canvas {
   background: #fffefb;
   border-radius: 12px;
   display: block;
+  max-width: 100%;
+  height: auto;
 }
 
 .status {
@@ -319,7 +356,15 @@ canvas {
     grid-template-columns: 1fr;
   }
 
+  .map-area {
+    grid-template-columns: 1fr;
+  }
+
   .sidebar {
+    position: static;
+  }
+
+  .legend-panel {
     position: static;
   }
 }

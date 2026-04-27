@@ -107,7 +107,19 @@
             <p class="status" id="toolStatus">Select a tool to start drawing.</p>
           </div>
 
-          <div class="panel">
+        </div>
+
+        <div class="map-area">
+          <div class="canvas-wrap">
+            <div class="map-controls">
+              <span class="zoom-indicator" id="zoomIndicator">100%</span>
+              <button class="secondary" id="centerMap">Center map</button>
+            </div>
+            <canvas id="mapCanvas" width="960" height="640"></canvas>
+            <p class="status" id="coordStatus">Hover a cell to see coordinates.</p>
+          </div>
+
+          <div class="panel legend-panel">
             <h2>Legend</h2>
             <div class="legend-group">
               <h3>Buildings</h3>
@@ -167,11 +179,6 @@
               </div>
             </div>
           </div>
-        </div>
-
-        <div class="canvas-wrap">
-          <canvas id="mapCanvas" width="960" height="640"></canvas>
-          <p class="status" id="coordStatus">Hover a cell to see coordinates.</p>
         </div>
       </div>
     </div>

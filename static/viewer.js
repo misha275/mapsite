@@ -3,9 +3,12 @@ const mapStatus = document.getElementById("mapStatus");
 const canvas = document.getElementById("mapCanvas");
 const ctx = canvas.getContext("2d");
 const coordStatus = document.getElementById("coordStatus");
+const zoomIndicator = document.getElementById("zoomIndicator");
+const centerMapButton = document.getElementById("centerMap");
 
 const basePixelsPerMeter = 24;
 let zoomLevel = 1;
+const MAP_SIZE = 5000;
 
 const colors = {
   house: { fill: "#e5eaee", stroke: "#c7cfd8" },
@@ -16,7 +19,7 @@ const colors = {
   park: { fill: "#c7e4b2", stroke: "#a3cb90" },
   water: { fill: "#c5ddf4", stroke: "#a7c4df" },
   road: { fill: "#c1c9d3", stroke: "#f6f7f8" },
-  highway: { fill: "#b0bac7", stroke: "#f2f4f7" },
+  highway: { fill: "#f5b67e", stroke: "#e28f3f" },
   trail: { fill: "#c8c1b5", stroke: "#c8c1b5" },
   tree: { fill: "#cfe8b8", stroke: "#cfe8b8" },
 };
@@ -30,13 +33,63 @@ let isPanning = false;
 let panStart = null;
 let currentMap = null;
 
+function clampPanOffset() {
+  const ppm = getPixelsPerMeter();
+  const viewWidth = canvas.width / ppm;
+  const viewHeight = canvas.height / ppm;
+  const minX = Math.min(0, viewWidth - MAP_SIZE);
+  const minY = Math.min(0, viewHeight - MAP_SIZE);
+  panOffset.x = Math.min(0, Math.max(minX, panOffset.x));
+  panOffset.y = Math.min(0, Math.max(minY, panOffset.y));
+}
+
+function centerMap() {
+  const ppm = getPixelsPerMeter();
+  const viewWidth = canvas.width / ppm;
+  const viewHeight = canvas.height / ppm;
+  panOffset = {
+    x: (viewWidth - MAP_SIZE) / 2,
+    y: (viewHeight - MAP_SIZE) / 2,
+  };
+  clampPanOffset();
+  if (currentMap) {
+    draw(currentMap);
+  }
+}
+
 function getPixelsPerMeter() {
   return basePixelsPerMeter * zoomLevel;
 }
 
+function alignCenterCoord(value, width) {
+  return width % 2 === 0 ? Math.round(value) : Math.floor(value) + 0.5;
+}
+
+function snapRoadEnd(start, point, width) {
+  const dx = Math.abs(point.x - start.x);
+  const dy = Math.abs(point.y - start.y);
+  const axis = dx >= dy ? "h" : "v";
+  if (axis === "h") {
+    return {
+      start: { x: Math.round(start.x), y: alignCenterCoord(start.y, width) },
+      end: { x: Math.round(point.x), y: alignCenterCoord(start.y, width) },
+    };
+  }
+  return {
+    start: { x: alignCenterCoord(start.x, width), y: Math.round(start.y) },
+    end: { x: alignCenterCoord(start.x, width), y: Math.round(point.y) },
+  };
+}
+
+function updateZoomIndicator() {
+  if (zoomIndicator) {
+    zoomIndicator.textContent = `${Math.round(zoomLevel * 100)}%`;
+  }
+}
+
 function getMapCenter() {
-  const width = currentMap?.settings?.width || 60;
-  const height = currentMap?.settings?.height || 40;
+  const width = MAP_SIZE;
+  const height = MAP_SIZE;
   return { x: width / 2, y: height / 2 };
 }
 
@@ -99,8 +152,8 @@ function updateCoordStatus(worldPoint) {
   if (!currentMap) {
     return;
   }
-  const width = currentMap.settings?.width || 60;
-  const height = currentMap.settings?.height || 40;
+  const width = MAP_SIZE;
+  const height = MAP_SIZE;
   if (worldPoint.x < 0 || worldPoint.y < 0 || worldPoint.x >= width || worldPoint.y >= height) {
     coordStatus.textContent = "Outside map";
     return;
@@ -183,13 +236,19 @@ function drawPolygon(points, style) {
 }
 
 function normalizeRoadObject(object) {
-  if (!object.points && object.start && object.end) {
-    object.points = [object.start, object.end];
+  if (object.points && object.points.length >= 2) {
+    object.start = object.points[0];
+    object.end = object.points[object.points.length - 1];
+    delete object.points;
   }
   if (!object.width) {
     object.width = 3;
   }
-  return object.points || [];
+  if (object.start && object.end) {
+    const aligned = snapRoadEnd(object.start, object.end, object.width);
+    object.start = aligned.start;
+    object.end = aligned.end;
+  }
 }
 
 function drawRoadSegment(start, end, width, type) {
@@ -213,18 +272,10 @@ function drawRoadSegment(start, end, width, type) {
     { x: start.x - nx * half, y: start.y - ny * half },
   ];
 
-  drawPolygon(corners, colors[type]);
+  const style = { ...colors[type], stroke: colors[type].fill };
+  drawPolygon(corners, style);
 }
 
-function drawRoadPolyline(object) {
-  const points = normalizeRoadObject(object);
-  if (points.length < 2) {
-    return;
-  }
-  for (let i = 0; i < points.length - 1; i += 1) {
-    drawRoadSegment(points[i], points[i + 1], object.width, object.type);
-  }
-}
 
 function drawTree(object) {
   ctx.save();
@@ -243,9 +294,11 @@ function draw(map) {
 
   map.objects.forEach((object) => {
     if (roadTypes.has(object.type)) {
-      const points = normalizeRoadObject(object);
-      drawRoadPolyline(object);
-      drawLabel(object.name, getPolylineMidpoint(points));
+      normalizeRoadObject(object);
+      if (object.start && object.end) {
+        drawRoadSegment(object.start, object.end, object.width, object.type);
+        drawLabel(object.name, getPolylineMidpoint([object.start, object.end]));
+      }
     } else if (object.type === "tree") {
       drawTree(object);
       drawLabel(object.name, object.center);
@@ -287,6 +340,7 @@ canvas.addEventListener("mousemove", (event) => {
     x: panStart.origin.x + dx,
     y: panStart.origin.y + dy,
   };
+  clampPanOffset();
   if (currentMap) {
     draw(currentMap);
   }
@@ -316,8 +370,8 @@ canvas.addEventListener(
       x: mouse.x / ppmAfter - worldBefore.x,
       y: mouse.y / ppmAfter - worldBefore.y,
     };
-    canvas.width = (currentMap.settings?.width || 60) * ppmAfter;
-    canvas.height = (currentMap.settings?.height || 40) * ppmAfter;
+    clampPanOffset();
+    updateZoomIndicator();
     draw(currentMap);
   },
   { passive: false }
@@ -349,10 +403,12 @@ async function loadMap() {
     }
     const payload = await response.json();
     const data = payload.data || {
-      settings: { width: 60, height: 40, origin: { x: 0, y: 0 } },
+      settings: { width: MAP_SIZE, height: MAP_SIZE, origin: { x: 0, y: 0 } },
       objects: [],
     };
     data.settings = data.settings || {};
+    data.settings.width = MAP_SIZE;
+    data.settings.height = MAP_SIZE;
     data.settings.origin = data.settings.origin || { x: 0, y: 0 };
     data.objects = data.objects || [];
     data.objects.forEach((object) => {
@@ -364,13 +420,28 @@ async function loadMap() {
     mapTitle.textContent = payload.name;
     mapStatus.textContent = "Ready";
 
-    const ppm = getPixelsPerMeter();
-    canvas.width = (data.settings?.width || 60) * ppm;
-    canvas.height = (data.settings?.height || 40) * ppm;
+    const rect = canvas.parentElement.getBoundingClientRect();
+    canvas.width = Math.max(1, Math.floor(rect.width));
+    canvas.height = Math.max(1, Math.floor(rect.height));
+    clampPanOffset();
     draw(data);
+    updateZoomIndicator();
+    centerMap();
   } catch (error) {
     mapStatus.textContent = error.message;
   }
 }
 
 loadMap();
+centerMapButton.addEventListener("click", () => {
+  centerMap();
+});
+window.addEventListener("resize", () => {
+  const rect = canvas.parentElement.getBoundingClientRect();
+  canvas.width = Math.max(1, Math.floor(rect.width));
+  canvas.height = Math.max(1, Math.floor(rect.height));
+  clampPanOffset();
+  if (currentMap) {
+    draw(currentMap);
+  }
+});
