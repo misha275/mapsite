@@ -61,24 +61,10 @@ function getPixelsPerMeter() {
   return basePixelsPerMeter * zoomLevel;
 }
 
-function alignCenterCoord(value, width) {
-  return width % 2 === 0 ? Math.round(value) : Math.floor(value) + 0.5;
-}
-
-function snapRoadEnd(start, point, width) {
-  const dx = Math.abs(point.x - start.x);
-  const dy = Math.abs(point.y - start.y);
-  const axis = dx >= dy ? "h" : "v";
-  if (axis === "h") {
-    return {
-      start: { x: Math.round(start.x), y: alignCenterCoord(start.y, width) },
-      end: { x: Math.round(point.x), y: alignCenterCoord(start.y, width) },
-    };
-  }
-  return {
-    start: { x: alignCenterCoord(start.x, width), y: Math.round(start.y) },
-    end: { x: alignCenterCoord(start.x, width), y: Math.round(point.y) },
-  };
+function getRoadAxis(start, end) {
+  const dx = Math.abs(end.x - start.x);
+  const dy = Math.abs(end.y - start.y);
+  return dx >= dy ? "h" : "v";
 }
 
 function updateZoomIndicator() {
@@ -244,32 +230,45 @@ function normalizeRoadObject(object) {
   if (!object.width) {
     object.width = 3;
   }
-  if (object.start && object.end) {
-    const aligned = snapRoadEnd(object.start, object.end, object.width);
-    object.start = aligned.start;
-    object.end = aligned.end;
+  if (object.start && object.end && object.anchor !== "corner") {
+    const axis = getRoadAxis(object.start, object.end);
+    const offset = object.width / 2;
+    if (axis === "h") {
+      object.start = { x: object.start.x, y: object.start.y - offset };
+      object.end = { x: object.end.x, y: object.end.y - offset };
+    } else {
+      object.start = { x: object.start.x - offset, y: object.start.y };
+      object.end = { x: object.end.x - offset, y: object.end.y };
+    }
+    object.anchor = "corner";
   }
 }
 
+function getRoadBounds(start, end, width) {
+  const axis = getRoadAxis(start, end);
+  if (axis === "h") {
+    const minX = Math.min(start.x, end.x);
+    const maxX = Math.max(start.x, end.x);
+    const minY = Math.min(start.y, end.y);
+    return { minX, maxX, minY, maxY: minY + width, axis };
+  }
+  const minY = Math.min(start.y, end.y);
+  const maxY = Math.max(start.y, end.y);
+  const minX = Math.min(start.x, end.x);
+  return { minX, maxX: minX + width, minY, maxY, axis };
+}
+
 function drawRoadSegment(start, end, width, type) {
-  const dx = end.x - start.x;
-  const dy = end.y - start.y;
-  const length = Math.hypot(dx, dy);
-  if (!length) {
+  const bounds = getRoadBounds(start, end, width);
+  if (bounds.minX === bounds.maxX || bounds.minY === bounds.maxY) {
     return;
   }
 
-  const ux = dx / length;
-  const uy = dy / length;
-  const nx = -uy;
-  const ny = ux;
-  const half = width / 2;
-
   const corners = [
-    { x: start.x + nx * half, y: start.y + ny * half },
-    { x: end.x + nx * half, y: end.y + ny * half },
-    { x: end.x - nx * half, y: end.y - ny * half },
-    { x: start.x - nx * half, y: start.y - ny * half },
+    { x: bounds.minX, y: bounds.minY },
+    { x: bounds.maxX, y: bounds.minY },
+    { x: bounds.maxX, y: bounds.maxY },
+    { x: bounds.minX, y: bounds.maxY },
   ];
 
   const style = { ...colors[type], stroke: colors[type].fill };
@@ -297,7 +296,8 @@ function draw(map) {
       normalizeRoadObject(object);
       if (object.start && object.end) {
         drawRoadSegment(object.start, object.end, object.width, object.type);
-        drawLabel(object.name, getPolylineMidpoint([object.start, object.end]));
+        const bounds = getRoadBounds(object.start, object.end, object.width);
+        drawLabel(object.name, { x: (bounds.minX + bounds.maxX) / 2, y: (bounds.minY + bounds.maxY) / 2 });
       }
     } else if (object.type === "tree") {
       drawTree(object);

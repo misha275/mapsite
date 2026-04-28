@@ -52,6 +52,7 @@ let drawingPoints = [];
 let roadStart = null;
 let roadEnd = null;
 let roadPreviewEnd = null;
+let roadPreviewStart = null;
 let selectedIndex = null;
 let dragState = null;
 let isPanning = false;
@@ -80,31 +81,35 @@ function getRoadWidth() {
   return width;
 }
 
-function alignCenterCoord(value, width) {
-  return width % 2 === 0 ? Math.round(value) : Math.floor(value) + 0.5;
+function getRoadAxis(start, end) {
+  const dx = Math.abs(end.x - start.x);
+  const dy = Math.abs(end.y - start.y);
+  return dx >= dy ? "h" : "v";
 }
 
-function snapRoadStart(point, width) {
-  return {
-    x: Math.round(point.x),
-    y: Math.round(point.y),
-  };
+function snapRoadCorner(point, axis) {
+  if (axis === "h") {
+    return { x: Math.floor(point.x), y: Math.floor(point.y) };
+  }
+  return { x: Math.floor(point.x), y: Math.ceil(point.y) };
 }
 
-function snapRoadEnd(start, point, width) {
-  const dx = Math.abs(point.x - start.x);
-  const dy = Math.abs(point.y - start.y);
-  const axis = dx >= dy ? "h" : "v";
+function snapRoadStart(point) {
+  return { x: point.x, y: point.y };
+}
+
+function snapRoadEnd(start, point) {
+  const axis = getRoadAxis(start, point);
   if (axis === "h") {
     return {
-      start: { x: Math.round(start.x), y: alignCenterCoord(start.y, width) },
-      end: { x: Math.round(point.x), y: alignCenterCoord(start.y, width) },
+      start: snapRoadCorner(start, "h"),
+      end: { x: Math.floor(point.x), y: Math.floor(start.y) },
       axis,
     };
   }
   return {
-    start: { x: alignCenterCoord(start.x, width), y: Math.round(start.y) },
-    end: { x: alignCenterCoord(start.x, width), y: Math.round(point.y) },
+    start: snapRoadCorner(start, "v"),
+    end: { x: Math.floor(start.x), y: Math.ceil(point.y) },
     axis,
   };
 }
@@ -392,31 +397,72 @@ function normalizeRoadObject(object) {
   if (!object.width) {
     object.width = getRoadWidth();
   }
+  if (object.start && object.end && object.anchor !== "corner") {
+    const axis = getRoadAxis(object.start, object.end);
+    const offset = object.width / 2;
+    if (axis === "h") {
+      object.start = { x: object.start.x, y: object.start.y - offset };
+      object.end = { x: object.end.x, y: object.end.y - offset };
+    } else {
+      object.start = { x: object.start.x - offset, y: object.start.y };
+      object.end = { x: object.end.x - offset, y: object.end.y };
+    }
+    object.anchor = "corner";
+  }
+}
+
+function getRoadBounds(start, end, width) {
+  const axis = getRoadAxis(start, end);
+  if (axis === "h") {
+    const minX = Math.min(start.x, end.x);
+    const maxX = Math.max(start.x, end.x);
+    const minY = Math.min(start.y, end.y);
+    return { minX, maxX, minY, maxY: minY + width, axis };
+  }
+  const minY = Math.min(start.y, end.y);
+  const maxY = Math.max(start.y, end.y);
+  const minX = Math.min(start.x, end.x);
+  return { minX, maxX: minX + width, minY, maxY, axis };
 }
 
 function drawRoadSegment(start, end, width, type, highlight = false) {
-  const dx = end.x - start.x;
-  const dy = end.y - start.y;
-  const length = Math.hypot(dx, dy);
-  if (!length) {
+  const bounds = getRoadBounds(start, end, width);
+  if (bounds.minX === bounds.maxX || bounds.minY === bounds.maxY) {
     return;
   }
 
-  const ux = dx / length;
-  const uy = dy / length;
-  const nx = -uy;
-  const ny = ux;
-  const half = width / 2;
-
   const corners = [
-    { x: start.x + nx * half, y: start.y + ny * half },
-    { x: end.x + nx * half, y: end.y + ny * half },
-    { x: end.x - nx * half, y: end.y - ny * half },
-    { x: start.x - nx * half, y: start.y - ny * half },
+    { x: bounds.minX, y: bounds.minY },
+    { x: bounds.maxX, y: bounds.minY },
+    { x: bounds.maxX, y: bounds.maxY },
+    { x: bounds.minX, y: bounds.maxY },
   ];
 
   const style = highlight ? colors[type] : { ...colors[type], stroke: colors[type].fill };
   drawPolygon(corners, style, highlight);
+
+  if (highlight) {
+    const ppm = getPixelsPerMeter();
+    const center = {
+      x: (bounds.minX + bounds.maxX) / 2,
+      y: (bounds.minY + bounds.maxY) / 2,
+    };
+    const lineStart = bounds.axis === "h" ? { x: bounds.minX, y: center.y } : { x: center.x, y: bounds.minY };
+    const lineEnd = bounds.axis === "h" ? { x: bounds.maxX, y: center.y } : { x: center.x, y: bounds.maxY };
+    const canvasStart = toCanvas(lineStart);
+    const canvasEnd = toCanvas(lineEnd);
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(canvasStart.x, canvasStart.y);
+    ctx.lineTo(canvasEnd.x, canvasEnd.y);
+    ctx.strokeStyle = "rgba(255, 214, 0, 0.95)";
+    ctx.lineWidth = Math.max(4, width * ppm * 0.25);
+    ctx.lineCap = "round";
+    ctx.shadowColor = "rgba(255, 214, 0, 0.4)";
+    ctx.shadowBlur = 10;
+    ctx.stroke();
+    ctx.restore();
+  }
 }
 
 function drawTree(object, highlight = false) {
@@ -456,33 +502,52 @@ function draw() {
   }
 
   mapData.objects.forEach((object, index) => {
-    const highlight = index === selectedIndex;
+    const isSelected = index === selectedIndex;
     if (roadTypes.has(object.type)) {
       normalizeRoadObject(object);
-      drawRoadSegment(object.start, object.end, object.width, object.type, highlight);
-      if (highlight) {
-        drawHandles([object.start, object.end]);
+      drawRoadSegment(object.start, object.end, object.width, object.type, false);
+      if (!isSelected) {
+        const bounds = getRoadBounds(object.start, object.end, object.width);
+        drawLabel(object.name, { x: (bounds.minX + bounds.maxX) / 2, y: (bounds.minY + bounds.maxY) / 2 });
       }
-      drawLabel(object.name, getPolylineMidpoint([object.start, object.end]));
     } else if (object.type === "tree") {
-      drawTree(object, highlight);
-      drawLabel(object.name, object.center);
-    } else {
-      drawPolygon(object.points, colors[object.type], highlight);
-      if (highlight) {
-        drawHandles(object.points);
+      drawTree(object, false);
+      if (!isSelected) {
+        drawLabel(object.name, object.center);
       }
-      drawLabel(object.name, getPolygonCenter(object.points));
+    } else {
+      drawPolygon(object.points, colors[object.type], false);
+      if (!isSelected) {
+        drawLabel(object.name, getPolygonCenter(object.points));
+      }
     }
   });
+
+  if (selectedIndex !== null && mapData.objects[selectedIndex]) {
+    const object = mapData.objects[selectedIndex];
+    if (roadTypes.has(object.type)) {
+      normalizeRoadObject(object);
+      drawRoadSegment(object.start, object.end, object.width, object.type, true);
+      drawHandles([object.start, object.end]);
+      const bounds = getRoadBounds(object.start, object.end, object.width);
+      drawLabel(object.name, { x: (bounds.minX + bounds.maxX) / 2, y: (bounds.minY + bounds.maxY) / 2 });
+    } else if (object.type === "tree") {
+      drawTree(object, true);
+      drawLabel(object.name, object.center);
+    } else {
+      drawPolygon(object.points, colors[object.type], true);
+      drawHandles(object.points);
+      drawLabel(object.name, getPolygonCenter(object.points));
+    }
+  }
 
   if (drawingPoints.length) {
     drawPolygon(drawingPoints, colors[currentTool]);
   }
 
-  if (roadStart && roadPreviewEnd) {
-    drawRoadSegment(roadStart, roadPreviewEnd, getRoadWidth(), currentTool, true);
-    drawHandles([roadStart, roadPreviewEnd]);
+  if (roadStart && roadPreviewStart && roadPreviewEnd) {
+    drawRoadSegment(roadPreviewStart, roadPreviewEnd, getRoadWidth(), currentTool, true);
+    drawHandles([roadPreviewStart, roadPreviewEnd]);
   }
 }
 
@@ -501,8 +566,13 @@ function hitTest(point) {
       }
     } else if (roadTypes.has(object.type)) {
       normalizeRoadObject(object);
-      const distance = distanceToSegment(point, object.start, object.end);
-      if (distance <= object.width / 2) {
+      const bounds = getRoadBounds(object.start, object.end, object.width);
+      if (
+        point.x >= bounds.minX &&
+        point.x <= bounds.maxX &&
+        point.y >= bounds.minY &&
+        point.y <= bounds.maxY
+      ) {
         return i;
       }
     } else if (pointInPolygon(point, object.points)) {
@@ -588,15 +658,11 @@ function updateDrag(point) {
 
   if (dragState.mode === "handle") {
     if (roadTypes.has(object.type)) {
-      const snapped = snapPoint(point);
       normalizeRoadObject(object);
       const width = object.width || getRoadWidth();
-      if (dragState.handle.index === 0) {
-        object.start = snapped;
-      } else {
-        object.end = snapped;
-      }
-      const aligned = snapRoadEnd(object.start, object.end, width);
+      const start = dragState.handle.index === 0 ? point : object.start;
+      const end = dragState.handle.index === 0 ? object.end : point;
+      const aligned = snapRoadEnd(start, end);
       object.start = aligned.start;
       object.end = aligned.end;
     } else if (object.type !== "tree") {
@@ -618,15 +684,9 @@ function updateDrag(point) {
     } else if (roadTypes.has(object.type)) {
       normalizeRoadObject(dragState.snapshot);
       const width = dragState.snapshot.width || getRoadWidth();
-      object.start = snapRoadStart(
-        { x: dragState.snapshot.start.x + dx, y: dragState.snapshot.start.y + dy },
-        width
-      );
-      const aligned = snapRoadEnd(
-        object.start,
-        { x: dragState.snapshot.end.x + dx, y: dragState.snapshot.end.y + dy },
-        width
-      );
+      const start = { x: dragState.snapshot.start.x + dx, y: dragState.snapshot.start.y + dy };
+      const end = { x: dragState.snapshot.end.x + dx, y: dragState.snapshot.end.y + dy };
+      const aligned = snapRoadEnd(start, end);
       object.start = aligned.start;
       object.end = aligned.end;
     } else {
@@ -647,6 +707,7 @@ function clearDrawing() {
   roadStart = null;
   roadEnd = null;
   roadPreviewEnd = null;
+  roadPreviewStart = null;
   savedFlash = false;
   setFinishState();
   draw();
@@ -699,14 +760,16 @@ function finalizeObject() {
   if (roadTypes.has(currentTool) && roadStart && roadEnd) {
     mapData.objects.push({
       type: currentTool,
-      start: roadStart,
-      end: roadEnd,
+      start: roadPreviewStart || roadStart,
+      end: roadPreviewEnd || roadEnd,
       width: getRoadWidth(),
       name: getObjectName(),
+      anchor: "corner",
     });
     roadStart = null;
     roadEnd = null;
     roadPreviewEnd = null;
+    roadPreviewStart = null;
     showSavedFlash();
     draw();
     setFinishState();
@@ -742,7 +805,7 @@ async function loadMap() {
         normalizeRoadObject(object);
         if (object.start && object.end) {
           const width = object.width || getRoadWidth();
-          const aligned = snapRoadEnd(object.start, object.end, width);
+          const aligned = snapRoadEnd(object.start, object.end);
           object.start = aligned.start;
           object.end = aligned.end;
         }
@@ -866,24 +929,27 @@ canvas.addEventListener("mousedown", (event) => {
 
   if (roadTypes.has(currentTool)) {
     if (!roadStart) {
-      roadStart = snapRoadStart(point, getRoadWidth());
-      roadPreviewEnd = roadStart;
+      roadStart = snapRoadStart(point);
+      roadPreviewStart = snapRoadCorner(point, "h");
+      roadPreviewEnd = roadPreviewStart;
     } else if (!roadEnd) {
-      const snapped = snapRoadEnd(roadStart, point, getRoadWidth());
-      roadStart = snapped.start;
+      const snapped = snapRoadEnd(roadStart, point);
       roadEnd = snapped.end;
       roadAxis = snapped.axis;
+      roadPreviewStart = snapped.start;
       roadPreviewEnd = roadEnd;
       mapData.objects.push({
         type: currentTool,
-        start: roadStart,
+        start: snapped.start,
         end: roadEnd,
         width: getRoadWidth(),
         name: getObjectName(),
+        anchor: "corner",
       });
       roadStart = null;
       roadEnd = null;
       roadPreviewEnd = null;
+      roadPreviewStart = null;
       roadAxis = null;
       showSavedFlash();
     }
@@ -921,8 +987,8 @@ canvas.addEventListener("mousemove", (event) => {
   }
 
   if (roadTypes.has(currentTool) && roadStart && !roadEnd) {
-    const snapped = snapRoadEnd(roadStart, point, getRoadWidth());
-    roadStart = snapped.start;
+    const snapped = snapRoadEnd(roadStart, point);
+    roadPreviewStart = snapped.start;
     roadPreviewEnd = snapped.end;
     roadAxis = snapped.axis;
     draw();
